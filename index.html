@@ -1,0 +1,110 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#000"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="Bot Tài Xỉu"><link rel="manifest" href="manifest.webmanifest"><title>Bot Tài / Xỉu</title>
+<style>
+:root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#000;color:#f5f5f5}*{box-sizing:border-box}body{margin:0;background:#000;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}main{max-width:520px;margin:auto;padding:22px 20px 40px}h1{font-size:27px;margin:8px 0 26px}h2{font-size:21px;margin:0 0 12px}.hero{background:#242424;border-radius:24px;padding:24px;margin-bottom:28px}.eyebrow,label{color:#aaa}.eyebrow{font-size:15px;margin-bottom:12px}.pred{font-size:38px;font-weight:750}.tai{color:#19c65b}.xiu{color:#58a8ff}.neutral{color:#aaa}label{display:block;font-size:16px;margin:0 0 9px}input,select{width:100%;height:58px;border:1.5px solid #444;border-radius:30px;background:#000;color:#f5f5f5;padding:0 18px;font-size:19px}.dicegrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0 26px}button{width:100%;min-height:58px;border:0;border-radius:32px;background:#242424;color:#fff;font-size:17px;font-weight:650}button:disabled{opacity:.35}hr{border:0;border-top:1px solid #252525;margin:26px 0}.result{font-size:19px;line-height:1.55}.rows{display:grid;gap:18px}.row{display:flex;justify-content:space-between;align-items:center;font-size:19px}.row small{display:block;color:#aaa;font-size:15px;margin-top:3px}.side{font-weight:700}.analysis{font-size:18px;line-height:1.55}.bank{font-size:15px;line-height:1.5;color:#aaa;margin:14px 0}.bank b{color:#eee}.notice{font-size:13px;color:#888;line-height:1.5;margin-top:18px}@media(max-width:360px){main{padding-left:16px;padding-right:16px}.dicegrid{gap:8px}}
+</style></head><body><main>
+<h1>BOT TÀI / XỈU</h1><div class="hero"><div class="eyebrow" id="forecastLabel">KẾT LUẬN DỰ ĐOÁN PHIÊN —</div><div class="pred neutral" id="forecast">Chưa đủ dữ liệu</div></div>
+<section><h2>Nhập kết quả thực tế</h2><label for="session">Số phiên</label><input id="session" inputmode="numeric" value="475483"><div class="dicegrid">
+<div><label for="d1">Xúc xắc 1</label><select id="d1"><option value="">1–6</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div>
+<div><label for="d2">Xúc xắc 2</label><select id="d2"><option value="">1–6</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div>
+<div><label for="d3">Xúc xắc 3</label><select id="d3"><option value="">1–6</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div></div><button id="save" disabled>LƯU KẾT QUẢ &amp; PHÂN TÍCH</button></section>
+<hr><section><h2>Kết quả vừa nhập</h2><div class="result" id="last">Chưa có kết quả mới.</div><h2 style="margin-top:10px">Đối chiếu dự đoán trước</h2><div class="result" id="comparison">Chưa có dự đoán để đối chiếu.</div></section>
+<hr><section><h2>Hai phiên mới nhất</h2><div class="rows" id="recent"><div class="notice">Chưa có dữ liệu.</div></div></section>
+<hr><section><h2>PHÂN TÍCH &amp; KẾT LUẬN</h2><div class="analysis" id="analysis">Nhập kết quả để bắt đầu.</div></section>
+<hr><section><h2>KHO MẪU DỰ ĐOÁN ĐÚNG</h2><div class="pred neutral" style="font-size:30px" id="bankCount">0 mẫu</div><div id="bank"></div></section>
+<div class="notice">Dữ liệu lưu cục bộ trên iPhone. Mẫu đúng trước đây không đảm bảo đúng ở phiên sau; xúc xắc có tính ngẫu nhiên.</div></main>
+<script>
+const KEY="taixiu-bot-v2", $=id=>document.getElementById(id);
+let s={history:[],bank:[],forecast:null,forecastMeta:null,last:null,comparison:"Chưa có dự đoán để đối chiếu.",analysis:"Nhập kết quả để bắt đầu."};
+try{s={...s,...JSON.parse(localStorage.getItem(KEY)||"{}")}}catch(e){}
+const classify=n=>n>=11&&n<=17?"Tài":n>=4&&n<=10?"Xỉu":"Bộ ba";
+function describePair(a,b){
+ const tags=[];
+ if(a.side===b.side) tags.push("BET_"+b.side);
+ else tags.push("DAO_1_1");
+ if(b.sum===8||b.sum===12) tags.push("TONG_"+b.sum);
+ if(a.sum===b.sum) tags.push("TRUNG_TONG");
+ if(b.sum-a.sum>0) tags.push("DELTA_TANG");
+ else if(b.sum-a.sum<0) tags.push("DELTA_GIAM");
+ else tags.push("DELTA_0");
+ const repeat=b.dice.filter(x=>a.dice.includes(x)).length;
+ tags.push("LAP_"+repeat);
+ if(new Set(b.dice).size<3) tags.push("CO_DOI");
+ if(b.dice[0]===b.dice[1]&&b.dice[1]===b.dice[2]) tags.push("BO_BA");
+ tags.push("CHAN_"+b.dice.filter(x=>x%2===0).length);
+ tags.push("CAO_"+b.dice.filter(x=>x>=4).length);
+ return tags;
+}
+function chooseNext(a,b){
+ const tags=describePair(a,b);
+ const same=a.side===b.side;
+ let fallback=same?b.side:a.side;
+ let reason=same?"Cầu bệt "+b.side:"Cầu đảo 1–1 "+a.side+" → "+b.side;
+ if(b.sum===8||b.sum===12){fallback=b.side==="Tài"?"Xỉu":"Tài";reason="Tổng đặc biệt "+b.sum+" – tín hiệu cần kiểm tra bẻ cầu";}
+ if(a.sum===b.sum){fallback=b.side==="Tài"?"Xỉu":"Tài";reason="Hai phiên trùng tổng "+b.sum+" – cảnh báo bẻ cầu";}
+ // Consult successful historical examples with overlapping structural features.
+ const ranked=s.bank.map(item=>{
+   const overlap=item.tags.filter(t=>tags.includes(t)).length;
+   const union=new Set([...item.tags,...tags]).size||1;
+   return {...item,overlap,similarity:overlap/union};
+ }).filter(x=>x.overlap>=2).sort((x,y)=>y.similarity-x.similarity);
+ let bankNote="Chưa có mẫu kho đủ tương đồng";
+ if(ranked.length){
+   const best=ranked.slice(0,8);
+   const tally={Tài:0,Xỉu:0};
+   best.forEach(x=>{tally[x.actual]+=Math.max(.1,x.similarity)*(x.confidence||1)});
+   const bankPick=tally.Tài===tally.Xỉu?null:(tally.Tài>tally.Xỉu?"Tài":"Xỉu");
+   bankNote=`Đối chiếu ${best.length} mẫu kho tương đồng; kho nghiêng ${bankPick||"cân bằng"} (${tally.Tài.toFixed(2)}–${tally.Xỉu.toFixed(2)})`;
+   if(bankPick) fallback=bankPick;
+ }
+ return {prediction:fallback,tags,reason,bankNote};
+}
+function render(){
+ let n=s.last?s.last.id+1:(s.history.length?s.history.at(-1).id+1:Number($("session").value)||475483);
+ $("forecastLabel").textContent="KẾT LUẬN DỰ ĐOÁN PHIÊN "+n;
+ $("forecast").textContent=s.forecast||"Chưa đủ dữ liệu";
+ $("forecast").className="pred "+(s.forecast==="Tài"?"tai":s.forecast==="Xỉu"?"xiu":"neutral");
+ $("last").textContent=s.last?`Phiên ${s.last.id} · ${s.last.dice.join("-")} · Tổng ${s.last.sum} · ${s.last.side}`:"Chưa có kết quả mới.";
+ $("comparison").textContent=s.comparison;
+ $("analysis").textContent=s.analysis;
+ const recent=s.history.slice(-2).reverse();
+ $("recent").innerHTML=recent.length?recent.map(r=>`<div class="row"><div><b>${r.id}</b><small>${r.dice.join("-")} = ${r.sum}</small></div><b>${r.side}</b></div>`).join(""):'<div class="notice">Chưa có dữ liệu.</div>';
+ $("bankCount").textContent=s.bank.length+" mẫu";
+ $("bank").innerHTML=s.bank.slice(-8).reverse().map(x=>`<div class="bank">Phiên ${x.session}: <b>${x.actual}</b> · ${x.reason} · Mẫu: ${x.tags.join(", ")}</div>`).join("");
+ localStorage.setItem(KEY,JSON.stringify(s));
+}
+function valid(){return /^\d+$/.test($("session").value)&&["d1","d2","d3"].every(x=>$(x).value)}
+function enable(){$("save").disabled=!valid()}
+["session","d1","d2","d3"].forEach(x=>{ $(x).addEventListener("input",enable);$(x).addEventListener("change",enable)});
+$("save").onclick=()=>{
+ const id=Number($("session").value),dice=["d1","d2","d3"].map(x=>Number($(x).value));
+ if(!valid()||dice.some(x=>x<1||x>6))return;
+ const sum=dice.reduce((a,b)=>a+b,0),actual=classify(sum),oldForecast=s.forecast;
+ const current={id,dice,sum,side:actual};
+ // Score the previous prediction. If it was correct, save the *features that generated it*,
+ // not a newly reconstructed pattern from the result that arrived afterward.
+ if(oldForecast){
+   const correct=oldForecast===actual;
+   s.comparison=`Dự đoán trước: ${oldForecast} · Thực tế: ${actual} · ${correct?"ĐÚNG":"SAI"}`;
+   if(correct&&s.forecastMeta){
+     s.bank.push({...s.forecastMeta,actual,session:id,confidence:1});
+     s.bank=s.bank.slice(-500);
+   }
+ } else s.comparison="Chưa có dự đoán trước để đối chiếu.";
+ s.last=current;
+ s.history.push(current);s.history=s.history.slice(-2);
+ let result;
+ if(s.history.length>=2 && s.history[0].side!=="Bộ ba" && s.history[1].side!=="Bộ ba"){
+   result=chooseNext(s.history[0],s.history[1]);
+   s.forecast=result.prediction;
+   s.forecastMeta={tags:result.tags,reason:result.reason,createdFor:id+1};
+   s.analysis=`${result.reason}. ${result.bankNote}. Kết luận phiên ${id+1}: ${result.prediction}.`;
+ } else {
+   s.forecast=null;s.forecastMeta=null;
+   s.analysis="Cần thêm một kết quả hợp lệ để nhận diện cầu từ hai phiên mới nhất.";
+ }
+ $("session").value=String(id+1);["d1","d2","d3"].forEach(x=>$(x).value="");
+ enable();render();
+};
+render();enable();
+if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+</script></body></html>
